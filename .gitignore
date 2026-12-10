@@ -1,0 +1,13 @@
+# build output
+build/
+build-asan/
+*.o
+*.d
+
+# your own data (may contain real names and amounts)
+split.dat
+split.dat.tmp
+split-summary.txt
+
+# leftovers from tests
+test_tmp*

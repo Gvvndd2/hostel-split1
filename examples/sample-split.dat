@@ -1,0 +1,12 @@
+hostel-split 1
+# SAMPLE DATA: every name and amount here is fictional.
+# Amounts are in paise (100 paise = Rs 1).
+member|Member A
+member|Member B
+member|Member C
+member|Member D
+expense|Monthly rent share|Member A|2000000|Member A=500000,Member B=500000,Member C=500000,Member D=500000
+expense|Groceries|Member B|240050|Member A=60013,Member B=60013,Member C=60012,Member D=60012
+expense|Movie night snacks|Member C|45000|Member A=15000,Member C=15000,Member D=15000
+expense|Cab to station|Member D|36000|Member B=24000,Member D=12000
+payment|Member C|Member A|50000
