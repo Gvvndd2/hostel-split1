@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "strbuf.h"
+
 #define HEADER "hostel-split 1"
 #define LINE_BUF_SIZE 4096 /* 50 members * ~45 bytes + description fits easily */
 #define PATH_BUF_SIZE 1024
@@ -20,6 +22,39 @@ static StorageResult make_result(StorageStatus status, int line, const char *tex
 
 /* ---------- saving ---------- */
 
+/* Build the whole file text in memory. Both storage_save (file) and the web
+ * version (string) use this, so there is only one place that knows the
+ * format. Returns malloc'ed text (caller frees) or NULL if memory ran out. */
+char *storage_format(const Ledger *ledger)
+{
+    StrBuf sb;
+    sb_init(&sb);
+
+    sb_printf(&sb, "%s\n", HEADER);
+    sb_printf(&sb, "# hostel-split data file. Amounts are in paise (100 paise = Rs 1).\n");
+
+    for (int i = 0; i < ledger->member_count; i++) {
+        sb_printf(&sb, "member|%s\n", ledger->members[i].name);
+    }
+    for (int i = 0; i < ledger->entry_count; i++) {
+        const Entry *e = &ledger->entries[i];
+        if (e->type == ENTRY_PAYMENT) {
+            sb_printf(&sb, "payment|%s|%s|%lld\n", ledger->members[e->payer].name,
+                      ledger->members[e->receiver].name, e->amount);
+        } else {
+            sb_printf(&sb, "expense|%s|%s|%lld|", e->description,
+                      ledger->members[e->payer].name, e->amount);
+            for (int s = 0; s < e->share_count; s++) {
+                sb_printf(&sb, "%s%s=%lld", s == 0 ? "" : ",",
+                          ledger->members[e->shares[s].member].name,
+                          e->shares[s].amount);
+            }
+            sb_printf(&sb, "\n");
+        }
+    }
+    return sb_take(&sb);
+}
+
 StorageResult storage_save(const char *path, const Ledger *ledger)
 {
     char tmp_path[PATH_BUF_SIZE];
@@ -34,31 +69,20 @@ StorageResult storage_save(const char *path, const Ledger *ledger)
         return make_result(STORAGE_IO_ERROR, 0, text);
     }
 
-    fprintf(f, "%s\n", HEADER);
-    fprintf(f, "# hostel-split data file. Amounts are in paise (100 paise = Rs 1).\n");
-
-    for (int i = 0; i < ledger->member_count; i++) {
-        fprintf(f, "member|%s\n", ledger->members[i].name);
+    char *content = storage_format(ledger);
+    if (content == NULL) {
+        fclose(f);
+        remove(tmp_path);
+        return make_result(STORAGE_IO_ERROR, 0, "out of memory while saving");
     }
-    for (int i = 0; i < ledger->entry_count; i++) {
-        const Entry *e = &ledger->entries[i];
-        if (e->type == ENTRY_PAYMENT) {
-            fprintf(f, "payment|%s|%s|%lld\n", ledger->members[e->payer].name,
-                    ledger->members[e->receiver].name, e->amount);
-        } else {
-            fprintf(f, "expense|%s|%s|%lld|", e->description,
-                    ledger->members[e->payer].name, e->amount);
-            for (int s = 0; s < e->share_count; s++) {
-                fprintf(f, "%s%s=%lld", s == 0 ? "" : ",",
-                        ledger->members[e->shares[s].member].name,
-                        e->shares[s].amount);
-            }
-            fprintf(f, "\n");
-        }
-    }
+    size_t length = strlen(content);
+    int write_failed = fwrite(content, 1, length, f) != length;
+    free(content);
 
     /* A write error (disk full...) may only show up at flush/close time. */
-    int write_failed = ferror(f);
+    if (ferror(f)) {
+        write_failed = 1;
+    }
     if (fclose(f) != 0) {
         write_failed = 1;
     }
@@ -243,38 +267,34 @@ static int parse_record(Ledger *ledger, char *line, StorageResult *r)
     return 0;
 }
 
-StorageResult storage_load(const char *path, Ledger *ledger)
+/* Parse the file text line by line. This is the single implementation of
+ * the format; storage_load reads a file into memory and calls it. */
+StorageResult storage_parse(const char *text, Ledger *ledger)
 {
     ledger_init(ledger);
-
-    FILE *f = fopen(path, "r");
-    if (f == NULL) {
-        if (errno == ENOENT) {
-            return make_result(STORAGE_NOT_FOUND, 0, "file does not exist");
-        }
-        char text[160];
-        snprintf(text, sizeof text, "cannot open '%.60s': %s", path, strerror(errno));
-        return make_result(STORAGE_IO_ERROR, 0, text);
-    }
 
     StorageResult result = make_result(STORAGE_OK, 0, "loaded");
     char line[LINE_BUF_SIZE];
     int line_number = 0;
     int header_seen = 0;
     int ok = 1;
+    const char *pos = text;
 
-    while (ok && fgets(line, sizeof line, f) != NULL) {
+    while (ok && *pos != '\0') {
         line_number++;
-        size_t len = strlen(line);
-        if (len > 0 && line[len - 1] == '\n') {
-            line[--len] = '\0';
-        } else if (!feof(f)) {
-            /* No newline and not at the end of the file: the line did
-             * not fit in our buffer. */
+        const char *newline = strchr(pos, '\n');
+        size_t raw_len = newline != NULL ? (size_t)(newline - pos) : strlen(pos);
+        /* Same limit as the old fgets buffer: longer lines are refused. */
+        if (raw_len >= sizeof line - 1) {
             result = make_result(STORAGE_CORRUPT, line_number, "line is too long");
             ok = 0;
             break;
         }
+        memcpy(line, pos, raw_len);
+        line[raw_len] = '\0';
+        pos = newline != NULL ? newline + 1 : pos + raw_len;
+
+        size_t len = strlen(line);
         if (len > 0 && line[len - 1] == '\r') { /* files edited on Windows */
             line[--len] = '\0';
         }
@@ -298,12 +318,6 @@ StorageResult storage_load(const char *path, Ledger *ledger)
         }
     }
 
-    if (ok && ferror(f)) {
-        result = make_result(STORAGE_IO_ERROR, 0, "error while reading the file");
-        ok = 0;
-    }
-    fclose(f);
-
     if (ok && !header_seen) {
         result = make_result(STORAGE_CORRUPT, 0, "file is empty (missing header " HEADER ")");
         ok = 0;
@@ -311,5 +325,59 @@ StorageResult storage_load(const char *path, Ledger *ledger)
     if (!ok) {
         ledger_free(ledger); /* leaves a valid, empty ledger */
     }
+    return result;
+}
+
+/* Read a whole file into a malloc'ed, '\0'-terminated string.
+ * Returns NULL on a read or memory error. */
+static char *read_whole_file(FILE *f)
+{
+    size_t cap = 4096;
+    size_t len = 0;
+    char *data = malloc(cap);
+    while (data != NULL) {
+        size_t got = fread(data + len, 1, cap - len - 1, f);
+        len += got;
+        if (ferror(f)) {
+            break;
+        }
+        if (got == 0 || feof(f)) {
+            data[len] = '\0';
+            return data;
+        }
+        if (len + 1 >= cap) {
+            char *bigger = realloc(data, cap * 2);
+            if (bigger == NULL) {
+                break;
+            }
+            data = bigger;
+            cap *= 2;
+        }
+    }
+    free(data);
+    return NULL;
+}
+
+StorageResult storage_load(const char *path, Ledger *ledger)
+{
+    ledger_init(ledger);
+
+    FILE *f = fopen(path, "r");
+    if (f == NULL) {
+        if (errno == ENOENT) {
+            return make_result(STORAGE_NOT_FOUND, 0, "file does not exist");
+        }
+        char text[160];
+        snprintf(text, sizeof text, "cannot open '%.60s': %s", path, strerror(errno));
+        return make_result(STORAGE_IO_ERROR, 0, text);
+    }
+
+    char *content = read_whole_file(f);
+    fclose(f);
+    if (content == NULL) {
+        return make_result(STORAGE_IO_ERROR, 0, "error while reading the file");
+    }
+    StorageResult result = storage_parse(content, ledger);
+    free(content);
     return result;
 }

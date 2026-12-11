@@ -4,6 +4,33 @@ A tiny offline expense splitter for roommates and flatmates, written in C: add e
 
 [![CI](https://github.com/Gvvndd2/hostel-split1/actions/workflows/ci.yml/badge.svg)](https://github.com/Gvvndd2/hostel-split1/actions)
 
+## Web version
+
+**Try it: https://gvvndd2.github.io/hostel-split1/**
+
+The same expense splitter, in your browser. It runs the **same C code** as the command-line app: the C files are compiled to WebAssembly (wasm), and a small JavaScript wrapper calls them. Nothing is uploaded; the group is kept in your browser's `localStorage`, and the page works offline once loaded.
+
+```text
+C core (money, ledger, balance, storage, report)
+   -> src/web_api.c   exported functions that exchange text strings
+   -> web/hostel-split.wasm   (built with Zig's clang, about 38 KB)
+   -> web/core.js     loads the wasm, turns each call into a friendly JS function
+   -> web/app.js      the page (no framework, no build step)
+```
+
+You can move a group between the two apps: **Export .dat** in the browser produces the same text file the terminal app saves, and **Import .dat** reads a file saved by the terminal app.
+
+Build and run it locally (needs Python 3 and Node 20+; the compiler comes from pip):
+
+```sh
+pip install ziglang          # a C compiler that can target wasm32, no other setup
+make web                     # builds web/hostel-split.wasm
+make web-test                # builds it and runs the JavaScript tests
+cd web && python3 -m http.server 8000   # then open http://localhost:8000
+```
+
+Opening `index.html` straight from the disk will not work because browsers block loading wasm from `file://`; use the small server above. The site is deployed by `.github/workflows/pages.yml` on every push to `main`.
+
 ## What it does
 
 Think of a very small Splitwise that runs in the terminal and keeps everything in one text file. You add the people in your room or flat, record who paid for what, and the program works out each person's balance and suggests who should pay whom.
@@ -83,10 +110,14 @@ One record per line, fields separated by `|`. Amounts are whole paise. Lines sta
 src/money.[ch]     parse "12.50" to 1250 paise, format paise as "Rs 12.50"
 src/ledger.[ch]    members, entries (expenses/payments), validation, equal split
 src/balance.[ch]   balances from history, greedy settle-up (pure logic)
-src/storage.[ch]   save/load text file, temp file + rename, line-numbered errors
+src/storage.[ch]   save/load text file (or text in memory), temp file + rename, line-numbered errors
 src/report.[ch]    balances, plan, history, chat summary as text
+src/strbuf.[ch]    small growable text buffer (used by storage and the web API)
 src/ui.[ch]        numbered menu, fgets input helpers
 src/main.c         command line (-f, -h), load, run menu
+src/web_api.[ch]   functions exported to JavaScript (strings in, strings/JSON out)
+web/               index.html, styles.css, app.js (page), core.js (wasm wrapper),
+                   sw.js (offline cache), tests/core.test.mjs (node --test)
 tests/             test_*.c unit tests, testutil.h, smoke.sh (scripted run of the app)
 examples/          sample-split.dat (fictional data)
 ```
@@ -110,13 +141,14 @@ It is not always the smallest possible plan. Finding the true minimum is a hard 
 
 ## Tech stack
 
-C11, `make`, gcc (tested with gcc 13), valgrind and AddressSanitizer for memory checks. No external libraries.
+C11, `make`, gcc (tested with gcc 13), valgrind and AddressSanitizer for memory checks. No external libraries. Web version: WebAssembly built with `ziglang` (pip), plain JavaScript modules, tested with Node's built-in `node --test`.
 
 ## Running tests
 
 ```sh
 make test    # unit tests + scripted end-to-end run of the real program
 make asan    # the same, built with -fsanitize=address,undefined
+make web-test  # builds the wasm and runs 17 JavaScript tests on it
 ```
 
 The tests use a tiny home-made runner (`tests/testutil.h`) and cover money parsing edge cases, uneven split remainders, subset and exact splits, the zero-sum invariant (also on random ledgers), settle-up correctness, deleting entries, save/load round trip and corrupt files.
@@ -133,7 +165,7 @@ These are small features left for you to build. Do not copy a solution: try it y
 
 1. **Rename a member.** Entries refer to members by index, so renaming only changes `members[i].name`. Add `ledger_rename_member()` in `src/ledger.c` (reuse `ledger_check_name` and the duplicate check from `ledger_add_member`), a menu option in `src/ui.c`, and tests in `tests/test_ledger.c`.
 2. **Filter history by member.** Add a function in `src/report.c` that prints only the entries where a chosen member paid, received or has a share, then call it from a new menu option in `src/ui.c`. Start by copying `report_write_history`.
-3. **Show totals per member.** In `src/balance.c`, add a function that computes how much each member has paid in total and how much their shares add up to. Print it as a table from `src/report.c`. Check that total paid equals total shares.
+3. **Undo a delete in the web version.** Before calling `core.deleteEntry()` in `web/app.js`, keep a copy of `core.save()` in a variable. Show an "Undo" button that calls `core.load()` with that copy (the same save/load the page already uses for `localStorage`), then refreshes the page.
 
 ## Roadmap
 

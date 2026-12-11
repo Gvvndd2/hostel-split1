@@ -11,3 +11,6 @@ split-summary.txt
 
 # leftovers from tests
 test_tmp*
+
+# built WebAssembly module (the pages workflow builds it)
+web/hostel-split.wasm

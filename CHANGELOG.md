@@ -3,6 +3,15 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.0] - 2026-12-11
+
+### Added
+- Web version (`web/`): the same C core compiled to WebAssembly, with a plain JavaScript page. Members, equal/subset/exact expenses, payments, balances, settle-up plan, history with delete, copy summary, sample group, reset, import/export of the `.dat` file, saving in `localStorage`, offline support, light and dark themes.
+- `src/web_api.c`: functions exported to JavaScript.
+- `storage_parse` and `storage_format`: load/save from text in memory. The file functions now use them, so there is one implementation of the file format.
+- `src/strbuf.c`: small growable text buffer.
+- `make web`, `make web-test`, JavaScript tests, GitHub Pages workflow.
+
 ## [0.1.0] - 2026-12-10
 
 ### Added

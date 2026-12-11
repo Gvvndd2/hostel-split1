@@ -13,3 +13,13 @@ jobs:
         run: make test
       - name: Run tests with AddressSanitizer and UBSan
         run: make asan
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install the WebAssembly compiler
+        run: pip install ziglang
+      - name: Build the web version and run its tests
+        run: make web-test

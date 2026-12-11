@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Split shared expenses with roommates. Runs offline in your browser; nothing is uploaded.">
+  <title>hostel-split: split shared expenses</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top">
+    <div class="wrap top-inner">
+      <div>
+        <h1 class="brand">hostel<span aria-hidden="true">&middot;</span>split</h1>
+        <p class="tagline">Who owes whom, to the last paisa.</p>
+      </div>
+      <div class="tools" role="group" aria-label="Group actions">
+        <button type="button" id="btn-sample" class="btn small">Load sample group</button>
+        <button type="button" id="btn-import" class="btn small">Import .dat</button>
+        <button type="button" id="btn-export" class="btn small">Export .dat</button>
+        <button type="button" id="btn-copy" class="btn small">Copy summary</button>
+        <span class="inline-confirm" id="reset-area">
+          <button type="button" id="btn-reset" class="btn small danger-outline">Reset group</button>
+        </span>
+        <input type="file" id="file-input" accept=".dat,.txt,text/plain" hidden>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+    <div id="summary-fallback" class="card" hidden>
+      <h2>Summary</h2>
+      <p class="hint">Copying was blocked by the browser. Select the text below and copy it yourself.</p>
+      <textarea id="summary-text" rows="10" readonly></textarea>
+    </div>
+
+    <div class="grid">
+      <div class="col">
+        <section class="card" aria-labelledby="h-members">
+          <h2 id="h-members">Members</h2>
+          <ul id="member-list" class="chips" aria-label="Members"></ul>
+          <form id="member-form" class="row" novalidate>
+            <label class="grow">
+              <span class="lbl">Add a member</span>
+              <input id="member-name" type="text" maxlength="30" autocomplete="off" placeholder="e.g. Member A">
+            </label>
+            <button class="btn primary" type="submit">Add</button>
+          </form>
+          <p id="member-error" class="error" role="alert"></p>
+        </section>
+
+        <section class="card" aria-labelledby="h-add">
+          <h2 id="h-add">Add to the ledger</h2>
+          <div class="seg" role="tablist" aria-label="Entry type">
+            <button type="button" role="tab" id="tab-expense" aria-selected="true" aria-controls="expense-form">Expense</button>
+            <button type="button" role="tab" id="tab-payment" aria-selected="false" aria-controls="payment-form" tabindex="-1">Payment</button>
+          </div>
+
+          <form id="expense-form" class="stack" role="tabpanel" aria-labelledby="tab-expense" novalidate>
+            <label>
+              <span class="lbl">What was it for?</span>
+              <input id="exp-desc" type="text" maxlength="60" autocomplete="off" placeholder="Groceries">
+            </label>
+            <div class="row">
+              <label class="grow">
+                <span class="lbl">Paid by</span>
+                <select id="exp-payer"></select>
+              </label>
+              <label class="grow">
+                <span class="lbl">Amount (&#8377;)</span>
+                <input id="exp-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="250.50">
+              </label>
+            </div>
+            <fieldset>
+              <legend class="lbl">Split</legend>
+              <div class="radios">
+                <label><input type="radio" name="split" value="everyone" checked> Everyone equally</label>
+                <label><input type="radio" name="split" value="some"> Choose people</label>
+                <label><input type="radio" name="split" value="exact"> Exact amounts</label>
+              </div>
+            </fieldset>
+            <div id="split-some" class="checks" hidden></div>
+            <div id="split-exact" hidden>
+              <div id="exact-rows" class="stack tight"></div>
+              <p id="exact-remaining" class="remaining" aria-live="polite"></p>
+            </div>
+            <p id="expense-error" class="error" role="alert"></p>
+            <button class="btn primary wide" type="submit">Add expense</button>
+          </form>
+
+          <form id="payment-form" class="stack" role="tabpanel" aria-labelledby="tab-payment" hidden novalidate>
+            <div class="row">
+              <label class="grow">
+                <span class="lbl">Who paid</span>
+                <select id="pay-from"></select>
+              </label>
+              <label class="grow">
+                <span class="lbl">Paid to</span>
+                <select id="pay-to"></select>
+              </label>
+            </div>
+            <label>
+              <span class="lbl">Amount (&#8377;)</span>
+              <input id="pay-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="500">
+            </label>
+            <p id="payment-error" class="error" role="alert"></p>
+            <button class="btn primary wide" type="submit">Record payment</button>
+          </form>
+        </section>
+      </div>
+
+      <div class="col">
+        <section class="card" aria-labelledby="h-bal">
+          <h2 id="h-bal">Balances</h2>
+          <ul id="balances" class="balances"></ul>
+        </section>
+
+        <section class="card" aria-labelledby="h-plan">
+          <h2 id="h-plan">Settle up</h2>
+          <ul id="plan" class="plan"></ul>
+        </section>
+
+        <section class="card" aria-labelledby="h-hist">
+          <h2 id="h-hist">History</h2>
+          <ol id="history" class="history"></ol>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="wrap foot">
+    <p>Runs the same C code as the command-line app, compiled to WebAssembly.
+      Your data stays in this browser. <a href="https://github.com/Gvvndd2/hostel-split1">Source on GitHub</a></p>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
