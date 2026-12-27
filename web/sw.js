@@ -10,7 +10,8 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((names) => Promise.all(names.filter((n) => n !== CACHE).map((n) => caches.delete(n))))
+      // Other apps on the same github.io address keep their offline files here too, so only old copies of this one may go.
+      .then((names) => Promise.all(names.filter((n) => n.startsWith("hostel-split-") && n !== CACHE).map((n) => caches.delete(n))))
       .then(() => self.clients.claim()));
 });
 

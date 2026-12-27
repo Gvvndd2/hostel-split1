@@ -3,6 +3,11 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+- The service worker deleted the offline files of every other app on the same `github.io` address. It now only removes old copies of its own.
+
 ## [0.2.0] - 2026-12-11
 
 ### Added
